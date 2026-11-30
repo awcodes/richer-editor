@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Awcodes\RicherEditor;
 
+use Awcodes\RicherEditor\Plugins\CodeBlockShikiPlugin;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Filament\Support\Assets\Asset;
@@ -74,6 +75,25 @@ class RicherEditorServiceProvider extends PackageServiceProvider
                 }
 
                 $node->type = 'phikiCodeBlock';
+            };
+
+            return $this;
+        });
+
+        RichContentRenderer::macro('shikiCodeBlocks', function (): RichContentRenderer {
+            $this->nodeProcessors[] = function (&$node): void {
+                if ($node->type !== 'codeBlock') {
+                    return;
+                }
+
+                // Without the plugin's extension the renamed node would render nothing.
+                foreach ($this->getPlugins() as $plugin) {
+                    if ($plugin instanceof CodeBlockShikiPlugin) {
+                        $node->type = 'shikiCodeBlock';
+
+                        return;
+                    }
+                }
             };
 
             return $this;

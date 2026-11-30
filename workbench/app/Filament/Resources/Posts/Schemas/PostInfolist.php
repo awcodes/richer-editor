@@ -49,8 +49,9 @@ class PostInfolist
                                                 IdPlugin::make(),
                                             ])
                                             ->customBlocks([HighlightedCodeBlock::class])
-                                            // A macro registered by RicherEditorServiceProvider, which phpstan only sees when the app is booted.
+                                            // Macros registered by RicherEditorServiceProvider, which phpstan only sees when the app is booted.
                                             // @phpstan-ignore method.notFound
+                                            ->shikiCodeBlocks()
                                             ->linkHeadings(level: 3)
                                             ->toHtml(),
                                     )),
