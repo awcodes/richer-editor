@@ -50,7 +50,7 @@ CodeBlockShikiPlugin::make()
 
 ## Highlighting rendered output
 
-Shiki runs in the browser, so it cannot highlight stored content rendered server-side. The plugin also ships a PHP Tiptap extension that highlights the same `codeBlock` nodes with [Phiki](https://phiki.dev). Register the plugin on the renderer with the same theme configuration so the output matches the editor:
+Shiki runs in the browser, so it cannot highlight stored content rendered server-side. The plugin also ships a PHP Tiptap extension that highlights the same code blocks with [Phiki](https://phiki.dev). Register the plugin on the renderer with the same theme configuration so the output matches the editor, and call `shikiCodeBlocks()`:
 
 ```php
 use Awcodes\RicherEditor\Plugins\CodeBlockShikiPlugin;
@@ -62,10 +62,16 @@ RichContentRenderer::make($content)
         CodeBlockShikiPlugin::make()
             ->themes(light: Theme::GithubLight, dark: Theme::GithubDark),
     ])
+    ->shikiCodeBlocks()
     ->toHtml();
 ```
 
+Without `shikiCodeBlocks()`, code blocks render as plain `<pre><code>`. The editor stores code blocks the same way, so highlighting happens only when you render.
+
 The output uses the `.phiki` styles from the package's stylesheet for dark-mode switching, so nothing further is needed.
+
+> [!NOTE]
+> Before v2.5.0, saving a form with this plugin wrote the highlighted markup into the stored content. On the next save, each code block lost everything after its first token. Content saved once is repaired automatically the next time it is loaded. It keeps the code, and keeps the language where Phiki recorded it. Code that has already been cut short cannot be recovered. Fields stored as JSON were not affected.
 
 ## The highlighted code block
 
