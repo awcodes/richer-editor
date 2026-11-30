@@ -31,7 +31,12 @@ class TableOfContents extends RichContentRenderer
 
         $headings = $this->getHeadings($maxDepth);
 
-        return $this->generateTocHtml($headings, $headings[0]['level']);
+        if ($headings === []) {
+            return '';
+        }
+
+        // The shallowest level, not the first heading's, so a deeper heading before a shallower one still nests.
+        return $this->generateTocHtml($headings, min(array_column($headings, 'level')));
     }
 
     public function getHeadings(int $maxDepth = 3): array
