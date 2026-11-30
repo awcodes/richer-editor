@@ -67,6 +67,8 @@ Both accept a `maxDepth` argument controlling how many heading levels are includ
 TableOfContents::make($content)->asHtml(maxDepth: 2);
 ```
 
+When the content has no headings within `maxDepth`, `asHtml()` returns an empty string and `asArray()` an empty array. You can check for that to hide the table of contents.
+
 ## Embeds
 
 `toHtml()` sanitizes its output, and Filament's sanitizer removes `<iframe>` elements. Without extra configuration, `EmbedPlugin` content renders as an empty `<div class="embed">`.
