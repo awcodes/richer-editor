@@ -211,3 +211,99 @@ it('keeps a link attribute when the editor sends it as a null link attribute', f
 
     expect($html)->toBe('<p><a href="mailto:a@example.com" title="Opens in a new window">Email</a></p>');
 });
+
+it('renders the paragraph the editor wraps around loose inline content without its tag', function () {
+    $html = '<h1 class="sr-only">Notice</h1><img src="/logo.svg" alt="Logo" class="mx-auto h-8"><p class="font-bold">Fees</p><a name="mobile"></a><h2>Schedules</h2><strong><u>ELIGIBILITY:</u></strong><p>Text</p>';
+    $document = preserveHtmlDocument($html);
+
+    // As the editor sends it back: each run of inline nodes in a paragraph marked loose.
+    $content = [];
+    $paragraph = null;
+
+    foreach ($document['content'] as $node) {
+        if (! in_array($node['type'], ['text', 'image', 'htmlAnchor'], true)) {
+            $content[] = $node;
+            unset($paragraph);
+            $paragraph = null;
+
+            continue;
+        }
+
+        if ($paragraph === null) {
+            $content[] = ['type' => 'paragraph', 'attrs' => ['textAlign' => 'start', 'htmlAttributes' => null, 'htmlLoose' => true], 'content' => []];
+            $paragraph = &$content[array_key_last($content)];
+        }
+
+        $paragraph['content'][] = $node;
+    }
+
+    unset($paragraph);
+    $document['content'] = $content;
+
+    expect(array_column($document['content'], 'type'))->not->toContain('image')
+        ->and(preserveHtml($document))->toBe($html);
+});
+
+it('renders a loose paragraph given attributes or an alignment as a paragraph', function (array $attrs, string $html) {
+    expect(preserveHtml([
+        'type' => 'doc',
+        'content' => [['type' => 'paragraph', 'attrs' => ['htmlLoose' => true, ...$attrs], 'content' => [['type' => 'text', 'text' => 'A']]]],
+    ]))->toBe($html);
+})->with([
+    'attributes' => [['htmlAttributes' => ['class' => 'x']], '<p class="x">A</p>'],
+    'alignment' => [['textAlign' => 'center'], '<p style="text-align: center;">A</p>'],
+]);
+
+it('drops the empty cells the editor adds to make a table rectangular', function () {
+    $html = '<table><thead><tr><th colspan="6">Title Pledge VS. Line of Credit</th></tr><tr><th>Title Pledge</th><th>Line of Credit</th></tr></thead><tbody><tr><td>A</td><td>B</td></tr></tbody></table>';
+    $document = preserveHtmlDocument($html);
+
+    $pad = fn (string $type, int $count): array => array_fill(0, $count, [
+        'type' => $type,
+        'attrs' => ['colspan' => 1, 'rowspan' => 1, 'htmlPadding' => true],
+        'content' => [['type' => 'paragraph']],
+    ]);
+
+    $rows = &$document['content'][0]['content'];
+    array_push($rows[1]['content'], ...$pad('tableHeader', 4));
+    array_push($rows[2]['content'], ...$pad('tableCell', 4));
+    unset($rows);
+
+    expect(preserveHtml($document))->toBe($html);
+});
+
+it('keeps a cell the editor added once it has content', function () {
+    $document = preserveHtmlDocument('<table><tbody><tr><td colspan="2">A</td></tr><tr><td>B</td></tr></tbody></table>');
+
+    $document['content'][0]['content'][1]['content'][] = [
+        'type' => 'tableCell',
+        'attrs' => ['htmlPadding' => true],
+        'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'C']]]],
+    ];
+
+    expect(preserveHtml($document))->toBe('<table><tbody><tr><td colspan="2">A</td></tr><tr><td>B</td><td><p>C</p></td></tr></tbody></table>');
+});
+
+it('restores the spans the editor shrinks until they are changed in the editor', function () {
+    $html = '<table><tbody><tr><td rowspan="2">A</td><td>B</td></tr><tr><td colspan="2">C</td></tr></tbody></table>';
+    $document = preserveHtmlDocument($html);
+
+    $cell = &$document['content'][0]['content'][1]['content'][0];
+    $cell['attrs'] = [...$cell['attrs'], 'colspan' => 1, 'htmlSpans' => ['from' => ['colspan' => 2, 'rowspan' => 1], 'to' => ['colspan' => 1, 'rowspan' => 1]]];
+    $restored = preserveHtml($document);
+
+    $cell['attrs']['colspan'] = 3;
+    unset($cell);
+
+    expect($restored)->toBe($html)
+        ->and(preserveHtml($document))->toContain('<td colspan="3">C</td>');
+});
+
+it('keeps whitespace that spans a blank line as a line break', function () {
+    expect(preserveHtml("<h1>Notice</h1>\n\n<strong>A:</strong> one.\n\n<strong>B:</strong> two.\n\n<p>Three\n  \n four</p>\n\n<p>Five</p>"))
+        ->toBe("<h1>Notice</h1><strong>A:</strong> one.\n<strong>B:</strong> two.<p>Three\nfour</p><p>Five</p>");
+});
+
+it('leaves the whitespace of preformatted text to Tiptap', function () {
+    expect(preserveHtml("<pre><code>a\n\n  b</code></pre>"))->toContain("a\n\n  b");
+});

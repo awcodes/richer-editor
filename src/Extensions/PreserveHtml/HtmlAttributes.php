@@ -121,6 +121,36 @@ class HtmlAttributes extends Extension
             ],
         ];
 
+        // Set by the editor only: a paragraph it wrapped around text and inline elements
+        // stored outside any block (see PreservingParagraph), cells its table plugin added
+        // to make a table rectangular, and the spans it shrank (see PreservingTable).
+        $globalAttributes[] = [
+            'types' => ['paragraph'],
+            'attributes' => [
+                'htmlLoose' => [
+                    'default' => null,
+                    'parseHTML' => fn (): null => null,
+                    'rendered' => false,
+                ],
+            ],
+        ];
+
+        $globalAttributes[] = [
+            'types' => ['tableCell', 'tableHeader'],
+            'attributes' => [
+                'htmlPadding' => [
+                    'default' => null,
+                    'parseHTML' => fn (): null => null,
+                    'rendered' => false,
+                ],
+                'htmlSpans' => [
+                    'default' => null,
+                    'parseHTML' => fn (): null => null,
+                    'rendered' => false,
+                ],
+            ],
+        ];
+
         $globalAttributes[] = [
             'types' => ['tableRow'],
             'attributes' => [
