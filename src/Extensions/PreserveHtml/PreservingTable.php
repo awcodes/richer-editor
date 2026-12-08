@@ -131,7 +131,7 @@ class PreservingTable extends Table
 
             $row->content = array_values(array_filter(
                 $row->content,
-                fn (object $cell): bool => ! (($cell->attrs->htmlPadding ?? null) === true && $this->isEmptyCell($cell)),
+                fn (object $cell): bool => ($cell->attrs->htmlPadding ?? null) !== true || ! $this->isEmptyCell($cell),
             ));
 
             foreach ($row->content as $cell) {
