@@ -41,4 +41,21 @@ class Link extends BaseLink
             ],
         ];
     }
+
+    public function renderHTML($mark, $HTMLAttributes = [])
+    {
+        // Tiptap's link drops every HTML attribute whose mark attribute is null. The editor
+        // sends null for attributes this extension does not declare, such as `title`, which
+        // would remove that attribute when another extension renders it.
+        $declared = array_keys($this->addAttributes());
+
+        $mark = clone $mark;
+        $mark->attrs = (object) array_filter(
+            (array) ($mark->attrs ?? []),
+            fn (mixed $value, string $name): bool => $value !== null || in_array($name, $declared, true),
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        return parent::renderHTML($mark, $HTMLAttributes);
+    }
 }
