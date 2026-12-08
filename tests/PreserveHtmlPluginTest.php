@@ -44,7 +44,7 @@ it('keeps the markup of legacy content through a round trip', function (string $
 ]);
 
 it('keeps the attributes of table cells', function () {
-    $html = '<table class="table-borderless"><tbody><tr><td class="text-center">A</td><td class="italic font-bold" colspan="3">B</td><td class="text-right" rowspan="2">C</td></tr></tbody></table>';
+    $html = '<table class="table-borderless"><tbody><tr><td class="text-center">A</td><td class="italic font-bold" colspan="3">B</td><td class="text-right" rowspan="2">C</td></tr><tr><td>D</td><td colspan="3">E</td></tr></tbody></table>';
 
     expect(preserveHtml($html))->toBe($html);
 });
