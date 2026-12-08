@@ -48,6 +48,7 @@ RichEditor::make('content')
 | `EmbedPlugin` | `embed` | Insert embedded media. To render embeds with `toHtml()`, allow them in the sanitizer — see [Rendering](../rendering.md#embeds). |
 | `LinkPlugin` | `link` | Replaces the link dialog with one that also sets `id`, `target`, `hreflang`, `rel` and `referrerpolicy`. |
 | `IdPlugin` | — | Registers an `id` attribute on headings and links. Needed for the id set in the link dialog to survive, and for anchor links generally. |
+| `PreserveHtmlPlugin` | — | Keeps HTML the editor's schema does not describe — attributes, `div` and `span` wrappers, table captions and sections — through a load and save. See [Preserving existing HTML](#preserving-existing-html). |
 | `EmojiPlugin` | — | Tiptap's emoji extension with emoticons enabled, so `:)` and friends become emoji as you type. |
 | `FullScreenPlugin` | `fullscreen` | Expands the editor to fill the viewport. |
 | `SourceCodePlugin` | `sourceCode` | Opens a modal for editing the underlying HTML. |
@@ -101,3 +102,49 @@ RichEditor::make('content')
 ```
 
 `width()` takes a `Width` enum case and sets the modal's width, defaulting to `Width::FiveExtraLarge`. `encoding()` sets the character encoding used when parsing the HTML, defaults to `UTF-8`, and accepts a closure.
+
+## Preserving existing HTML
+
+Filament's editor only keeps what its schema describes. HTML written elsewhere — by an older editor, pasted from a word processor, or edited by hand — loses everything else the first time it is opened and saved, even when nothing was changed: classes and inline styles, `div` and `span` wrappers, table captions, `thead` sections. `PreserveHtmlPlugin` keeps it.
+
+```php
+use Awcodes\RicherEditor\Plugins\PreserveHtmlPlugin;
+
+RichEditor::make('content')
+    ->plugins([
+        PreserveHtmlPlugin::make(),
+    ]);
+```
+
+Render stored content with the same plugin, so what you render is what the editor saves:
+
+```php
+RichContentRenderer::make($record->content)
+    ->plugins([PreserveHtmlPlugin::make()])
+    ->toHtml();
+```
+
+`toHtml()` passes the result through Filament's HTML sanitizer, which keeps classes, inline styles, captions and table sections but removes `data-*` and `aria-*` attributes unless you allow them in its configuration — see [Rendering](../rendering.md#embeds) for how to extend it.
+
+With the plugin registered:
+
+- Every attribute of paragraphs, headings, lists, list items, tables, rows, cells, images, links, `hr`, `br`, Filament's grids, leads and details, and every mark (bold, italic, underline, strike, sub- and superscript, code, highlight, small, text color) is kept: `class`, `style`, `id`, `data-*`, `aria-*` and any other. Attributes the editor already manages, such as a link's `href` or a cell's `colspan`, stay under its control, so editing them still works.
+- A `div` that is not one of Filament's own (grid, lead, details, custom block) becomes a generic block, nested `div`s included. A `div` holding text directly is kept as such.
+- A `span` that is not a text color becomes a generic mark, including one with only a class or only a style.
+- A table keeps its `caption`, its `thead`, `tbody` and `tfoot` sections with their attributes, rows written straight into the table, and cells written straight into a section without a row. A row added in the editor joins the section of the row before it.
+- A list item holding text outside a paragraph is rendered that way again, although the editor wraps that text in a paragraph while it is open.
+- An empty anchor such as `<a name="fees"></a>` is kept.
+
+Some changes still happen, none of which changes what a reader sees:
+
+- Whitespace between and inside blocks is not kept.
+- Equivalent markup is normalized: style declarations are reformatted, adjacent identical marks such as `<strong>a</strong><strong>b</strong>` merge, empty inline elements such as `<u></u>` are dropped, and nested marks may come back in a different order (`<em><strong>` as `<strong><em>`).
+- An attribute without a value, such as `data-external`, is written with its name as its value (`data-external="data-external"`), as HTML writes boolean attributes. The PHP renderer cannot write an attribute without a value.
+
+The plugin keeps markup, not presentation: inside the editor the preserved attributes are written with a `data-html-` prefix, so a class such as `sr-only` cannot hide a heading from the person editing it, and alignment or shading set by a class does not show while editing. The editor does not offer a way to change the preserved attributes.
+
+Event handler attributes (`onclick` and the like) and `javascript:`, `vbscript:` and `data:` URLs in URL attributes are dropped. Inline styles are kept as written: Filament's sanitizer, used by `toHtml()`, does not sanitize CSS, so register the plugin only on fields whose authors you trust with arbitrary styles.
+
+> [!NOTE]
+> The plugin swaps Tiptap's table and list item nodes for its own through Laravel's container (`Tiptap\Nodes\Table` and `Tiptap\Nodes\ListItem`). Both render exactly like Tiptap's for content without preserved structure. Registering the plugin replaces any binding your application has for either class.
+

@@ -189,6 +189,11 @@ class RicherEditorServiceProvider extends PackageServiceProvider
             )->loadedOnRequest(),
 
             Js::make(
+                id: static::$name . '/preserve-html',
+                path: $dist . '/preserve-html.js'
+            )->loadedOnRequest(),
+
+            Js::make(
                 id: static::$name . '/link',
                 path: $dist . '/link.js'
             )->loadedOnRequest(),

@@ -88,6 +88,7 @@ const extensions = [
     'video',
     'fullscreen',
     'link',
+    'preserve-html',
     'figure',
     'code-block-shiki',
     'emoji',
