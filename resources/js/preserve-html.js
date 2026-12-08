@@ -1,4 +1,5 @@
-import { Extension, Mark, Node } from '@tiptap/core'
+import { commands, Extension, Mark, Node } from '@tiptap/core'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
 
 // Mirrors Awcodes\RicherEditor\Extensions\PreserveHtml\HtmlAttributes. The PHP side turns
 // stored HTML into the document the editor receives, so these lists only decide what is
@@ -201,6 +202,140 @@ const parseCaption = (table) => {
     return caption ? { text: caption.textContent, attributes: readAttributes(caption) } : null
 }
 
+// Text and inline nodes written straight into a node that holds only blocks, such as an
+// image or an empty anchor between two paragraphs at the top of the document. The PHP
+// side keeps them where they are, but the editor would wrap them in a plain paragraph as
+// soon as it sets its content, and that paragraph would be saved. They are wrapped here in
+// a paragraph marked `htmlLoose` instead, which the PHP side renders without its `<p>`.
+// List items are left to Filament, which already wraps their text in paragraphs.
+const wrapLooseInline = (node, schema) => {
+    if (!node || typeof node !== 'object' || Array.isArray(node) || !Array.isArray(node.content)) {
+        return node
+    }
+
+    const type = schema.nodes[node.type]
+    const isInline = (child) => child?.type === 'text' || schema.nodes[child?.type]?.isInline === true
+
+    let content = node.content.map((child) => wrapLooseInline(child, schema))
+
+    if (type && !type.inlineContent && type.name !== 'listItem' && content.some(isInline)) {
+        const wrapped = []
+        let paragraph = null
+
+        for (const child of content) {
+            if (!isInline(child)) {
+                wrapped.push(child)
+                paragraph = null
+
+                continue
+            }
+
+            if (!paragraph) {
+                paragraph = { type: 'paragraph', attrs: { htmlLoose: true }, content: [] }
+                wrapped.push(paragraph)
+            }
+
+            paragraph.content.push(child)
+        }
+
+        content = wrapped
+    }
+
+    return { ...node, content }
+}
+
+const isCell = (node) => ['cell', 'header_cell'].includes(node?.type.spec.tableRole)
+
+// The table plugin's own transactions carry its `fix-tables` plugin key as meta.
+const isFixTables = (transaction) => Object.keys(transaction.meta ?? {}).some((key) => key.startsWith('fix-tables$'))
+
+// The table plugin makes every table rectangular: it appends empty cells to rows shorter
+// than the widest one, and shrinks spans that overlap. A browser renders such a table as
+// it was written, so this marks the cells it added (`htmlPadding`) and records the spans
+// it changed (`htmlSpans`), and the PHP side renders the table as it was stored.
+const rememberTableFixes = (transactions, state) => {
+    const padded = []
+    const spans = []
+
+    transactions.forEach((transaction, index) => {
+        if (!isFixTables(transaction)) {
+            return
+        }
+
+        const toState = (pos, stepIndex) => {
+            let mapped = transaction.mapping.slice(stepIndex + 1).map(pos, 1)
+
+            for (const later of transactions.slice(index + 1)) {
+                mapped = later.mapping.map(mapped, 1)
+            }
+
+            return mapped
+        }
+
+        transaction.steps.forEach((step, stepIndex) => {
+            const before = transaction.docs[stepIndex]
+            const after = transaction.docs[stepIndex + 1] ?? transaction.doc
+
+            // A cell's attributes changed: a replace around step, from `setNodeMarkup`.
+            if ('gapFrom' in step) {
+                const oldCell = before.nodeAt(step.from)
+                const newCell = after.nodeAt(step.from)
+
+                if (!isCell(oldCell) || !isCell(newCell)) {
+                    return
+                }
+
+                if (oldCell.attrs.colspan === newCell.attrs.colspan && oldCell.attrs.rowspan === newCell.attrs.rowspan) {
+                    return
+                }
+
+                spans.push({
+                    pos: toState(step.from, stepIndex),
+                    from: oldCell.attrs.htmlSpans?.from ?? { colspan: oldCell.attrs.colspan, rowspan: oldCell.attrs.rowspan },
+                    to: { colspan: newCell.attrs.colspan, rowspan: newCell.attrs.rowspan },
+                })
+
+                return
+            }
+
+            // Cells inserted into a row: a replace step that removes nothing.
+            if (!('slice' in step) || step.from !== step.to) {
+                return
+            }
+
+            let pos = step.from
+
+            step.slice.content.forEach((node) => {
+                if (isCell(node)) {
+                    padded.push(toState(pos, stepIndex))
+                }
+
+                pos += node.nodeSize
+            })
+        })
+    })
+
+    if (!padded.length && !spans.length) {
+        return null
+    }
+
+    const tr = state.tr
+
+    for (const pos of padded) {
+        if (isCell(tr.doc.nodeAt(pos))) {
+            tr.setNodeAttribute(pos, 'htmlPadding', true)
+        }
+    }
+
+    for (const { pos, from, to } of spans) {
+        if (isCell(tr.doc.nodeAt(pos))) {
+            tr.setNodeAttribute(pos, 'htmlSpans', { from, to })
+        }
+    }
+
+    return tr.docChanged ? tr : null
+}
+
 // Below every other rule for the same tag, so Filament's grids, leads, details and custom
 // blocks keep their own nodes.
 const FALLBACK_PRIORITY = 1
@@ -295,6 +430,29 @@ export default Extension.create({
         return [HtmlAnchor, HtmlDiv, HtmlInlineDiv, HtmlSpan]
     },
 
+    onBeforeCreate() {
+        this.editor.setOptions({ content: wrapLooseInline(this.editor.options.content, this.editor.schema) })
+    },
+
+    // Filament sets the content again whenever its state changes. Replaces the core command.
+    addCommands() {
+        return {
+            setContent:
+                (content, options) =>
+                (props) =>
+                    commands.setContent(wrapLooseInline(content, props.editor.schema), options)(props),
+        }
+    },
+
+    addProseMirrorPlugins() {
+        return [
+            new Plugin({
+                key: new PluginKey('htmlTableFixes'),
+                appendTransaction: (transactions, oldState, state) => rememberTableFixes(transactions, state),
+            }),
+        ]
+    },
+
     addGlobalAttributes() {
         return [
             ...TYPES.map((type) => ({
@@ -314,6 +472,32 @@ export default Extension.create({
                     htmlCaption: {
                         default: null,
                         parseHTML: parseCaption,
+                        renderHTML: () => ({}),
+                    },
+                },
+            },
+            {
+                types: ['paragraph'],
+                attributes: {
+                    htmlLoose: {
+                        default: null,
+                        keepOnSplit: false,
+                        parseHTML: () => null,
+                        renderHTML: () => ({}),
+                    },
+                },
+            },
+            {
+                types: ['tableCell', 'tableHeader'],
+                attributes: {
+                    htmlPadding: {
+                        default: null,
+                        parseHTML: () => null,
+                        renderHTML: () => ({}),
+                    },
+                    htmlSpans: {
+                        default: null,
+                        parseHTML: () => null,
                         renderHTML: () => ({}),
                     },
                 },

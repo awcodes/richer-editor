@@ -11,7 +11,9 @@ use Awcodes\RicherEditor\Extensions\PreserveHtml\HtmlInlineDiv;
 use Awcodes\RicherEditor\Extensions\PreserveHtml\HtmlSpan;
 use Awcodes\RicherEditor\Extensions\PreserveHtml\HtmlTableCaption;
 use Awcodes\RicherEditor\Extensions\PreserveHtml\HtmlTableSection;
+use Awcodes\RicherEditor\Extensions\PreserveHtml\PreservingEditor;
 use Awcodes\RicherEditor\Extensions\PreserveHtml\PreservingListItem;
+use Awcodes\RicherEditor\Extensions\PreserveHtml\PreservingParagraph;
 use Awcodes\RicherEditor\Extensions\PreserveHtml\PreservingTable;
 use Exception;
 use Filament\Actions\Action;
@@ -19,7 +21,9 @@ use Filament\Forms\Components\RichEditor\Plugins\Contracts\RichContentPlugin;
 use Filament\Forms\Components\RichEditor\RichEditorTool;
 use Filament\Support\Facades\FilamentAsset;
 use Tiptap\Core\Extension;
+use Tiptap\Editor;
 use Tiptap\Nodes\ListItem;
+use Tiptap\Nodes\Paragraph;
 use Tiptap\Nodes\Table;
 
 /**
@@ -37,9 +41,12 @@ class PreserveHtmlPlugin implements RichContentPlugin
     public function getTipTapPhpExtensions(): array
     {
         // Filament resolves these nodes from the container after the plugins' extensions,
-        // and a second node of the same name would render its closing tags twice.
+        // and a second node of the same name would render its closing tags twice. It
+        // resolves the editor from the container after this call, too.
         app()->bind(Table::class, PreservingTable::class);
         app()->bind(ListItem::class, PreservingListItem::class);
+        app()->bind(Paragraph::class, PreservingParagraph::class);
+        app()->bind(Editor::class, PreservingEditor::class);
 
         return [
             app(HtmlAttributes::class),

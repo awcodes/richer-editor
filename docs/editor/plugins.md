@@ -134,10 +134,13 @@ With the plugin registered:
 - A table keeps its `caption`, its `thead`, `tbody` and `tfoot` sections with their attributes, rows written straight into the table, and cells written straight into a section without a row. A row added in the editor joins the section of the row before it.
 - A list item holding text outside a paragraph is rendered that way again, although the editor wraps that text in a paragraph while it is open.
 - An empty anchor such as `<a name="fees"></a>` is kept.
+- Text and inline elements stored outside any block, such as an image between a heading and a paragraph, are rendered without a wrapper, although the editor shows them in a paragraph while it is open.
+- A table whose rows are not all the same width, such as a heading cell with `colspan="6"` over two columns, is rendered as stored. While it is open the editor pads short rows with empty cells and may shrink overlapping spans; the padding is left out and the spans restored when the table is rendered, unless those cells were filled in or the spans changed in the editor.
+- Whitespace that spans a blank line, such as between two sentences on separate lines, is kept as a line break, so the words do not run together.
 
 Some changes still happen, none of which changes what a reader sees:
 
-- Whitespace between and inside blocks is not kept.
+- Whitespace between and inside blocks is not kept, except as a single space or line break where a browser shows one.
 - Equivalent markup is normalized: style declarations are reformatted, adjacent identical marks such as `<strong>a</strong><strong>b</strong>` merge, empty inline elements such as `<u></u>` are dropped, and nested marks may come back in a different order (`<em><strong>` as `<strong><em>`).
 - An attribute without a value, such as `data-external`, is written with its name as its value (`data-external="data-external"`), as HTML writes boolean attributes. The PHP renderer cannot write an attribute without a value.
 
@@ -146,5 +149,5 @@ The plugin keeps markup, not presentation: inside the editor the preserved attri
 Event handler attributes (`onclick` and the like) and `javascript:`, `vbscript:` and `data:` URLs in URL attributes are dropped. Inline styles are kept as written: Filament's sanitizer, used by `toHtml()`, does not sanitize CSS, so register the plugin only on fields whose authors you trust with arbitrary styles.
 
 > [!NOTE]
-> The plugin swaps Tiptap's table and list item nodes for its own through Laravel's container (`Tiptap\Nodes\Table` and `Tiptap\Nodes\ListItem`). Both render exactly like Tiptap's for content without preserved structure. Registering the plugin replaces any binding your application has for either class.
+> The plugin swaps Tiptap's table, list item and paragraph nodes and Tiptap's editor for its own through Laravel's container (`Tiptap\Nodes\Table`, `Tiptap\Nodes\ListItem`, `Tiptap\Nodes\Paragraph` and `Tiptap\Editor`). They behave exactly like Tiptap's for content without preserved structure, and the editor only changes how HTML is read when the plugin is among its extensions. Registering the plugin replaces any binding your application has for these classes.
 

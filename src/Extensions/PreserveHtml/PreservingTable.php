@@ -40,6 +40,7 @@ class PreservingTable extends Table
             return ['table', $HTMLAttributes, 0];
         }
 
+        $this->undoEditorFixes($node);
         $this->removeDefaultSpans($node);
 
         if (! $this->hasPreservedStructure($node)) {
@@ -113,6 +114,52 @@ class PreservingTable extends Table
 
             $row->appendChild($child);
         }
+    }
+
+    /**
+     * The editor's table plugin makes every table rectangular, appending empty cells to
+     * short rows and shrinking spans that overlap. A browser renders the table as it was
+     * written, so the cells it added are dropped while still empty, and the spans it
+     * changed are restored while the editor's values are still in place.
+     */
+    protected function undoEditorFixes(object $node): void
+    {
+        foreach ($node->content ?? [] as $row) {
+            if (! isset($row->content)) {
+                continue;
+            }
+
+            $row->content = array_values(array_filter(
+                $row->content,
+                fn (object $cell): bool => ($cell->attrs->htmlPadding ?? null) !== true || ! $this->isEmptyCell($cell),
+            ));
+
+            foreach ($row->content as $cell) {
+                $spans = $cell->attrs->htmlSpans ?? null;
+
+                if (! is_object($spans) || ! is_object($spans->from ?? null) || ! is_object($spans->to ?? null)) {
+                    continue;
+                }
+
+                if ((int) ($cell->attrs->colspan ?? 1) !== (int) ($spans->to->colspan ?? 1) || (int) ($cell->attrs->rowspan ?? 1) !== (int) ($spans->to->rowspan ?? 1)) {
+                    continue;
+                }
+
+                $cell->attrs->colspan = (int) ($spans->from->colspan ?? 1);
+                $cell->attrs->rowspan = (int) ($spans->from->rowspan ?? 1);
+            }
+        }
+    }
+
+    protected function isEmptyCell(object $cell): bool
+    {
+        foreach ($cell->content ?? [] as $child) {
+            if (($child->type ?? null) !== 'paragraph' || filled($child->content ?? null)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
